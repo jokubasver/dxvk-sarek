@@ -40,6 +40,15 @@ namespace dxvk {
     }
 
     /**
+     * \brief Whether the cache started with data from disk
+     *
+     * Pipelines seen in earlier runs are then cheap to build.
+     */
+    bool isWarm() const {
+      return m_warm;
+    }
+
+    /**
      * \brief Writes the cache to disk in the background
      *
      * The driver hands out the cache only as one opaque blob, so every
@@ -56,6 +65,7 @@ namespace dxvk {
     VkPipelineCache             m_handle = VK_NULL_HANDLE;
 
     std::string                 m_fileName;
+    bool                        m_warm = false;
     size_t                      m_savedSize = 0;
 
     dxvk::mutex                 m_mutex;

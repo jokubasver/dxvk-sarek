@@ -61,6 +61,13 @@ namespace dxvk {
     friend class DxvkGraphicsPipeline;
   public:
 
+    /**
+     * \brief Whether the driver pipeline cache started with data from disk
+     */
+    bool hasWarmPipelineCache() const {
+      return m_cache != nullptr && m_cache->isWarm();
+    }
+
     DxvkPipelineManager(
             DxvkDevice*         device,
             DxvkRenderPassPool* passManager);

@@ -22,6 +22,7 @@ namespace dxvk {
     msaaReloadBias        = config.getOption<Tristate>("dxvk.msaaReloadBias",         Tristate::Auto);
     disableAlphaToCoverage = config.getOption<bool>("dxvk.disableAlphaToCoverage",    false);
     pipelineCache         = config.getOption<Tristate>("dxvk.pipelineCache",          Tristate::Auto);
+    precompileStateCache  = config.getOption<Tristate>("dxvk.precompileStateCache",   Tristate::Auto);
     zeroMappedMemory      = config.getOption<bool>("dxvk.zeroMappedMemory", false);
     lowerSinCos           = config.getOption<Tristate>("dxvk.lowerSinCos",            Tristate::Auto);
     auto budget = config.getOption<int32_t>("dxvk.maxMemoryBudget", 0);

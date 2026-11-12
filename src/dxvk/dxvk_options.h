@@ -77,6 +77,12 @@ namespace dxvk {
     /// the state cache, for drivers without a disk cache of their own
     Tristate pipelineCache = Tristate::Auto;
 
+    /// Compile the pipelines of the state cache as soon as their shaders
+    /// exist. Auto: yes, except on small unified memory when the pipeline
+    /// cache started warm, where each one is built on first use instead
+    /// (a cache hit) and only the pipelines a level draws take memory.
+    Tristate precompileStateCache = Tristate::Auto;
+
     // Zero-initialize host-visible mapped memory on allocation.
     // Works around games that assume freshly mapped buffers are clean.
     bool zeroMappedMemory = false;

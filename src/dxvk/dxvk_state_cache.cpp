@@ -158,6 +158,14 @@ namespace dxvk {
     m_passManager (passManager) {
     bool newFile = !readCacheFile();
 
+    // On small unified memory every compiled pipeline costs driver memory,
+    // and with a warm driver cache building one on first use is a cache hit.
+    m_precompile = !(device->hasSmallUnifiedMemory() && pipeManager->hasWarmPipelineCache());
+    applyTristate(m_precompile, device->config().precompileStateCache);
+
+    if (!m_precompile)
+      Logger::info("DXVK: State cache pipelines are compiled on first use");
+
     if (newFile) {
       Logger::warn("DXVK: Creating new state cache file");
 
@@ -257,6 +265,9 @@ namespace dxvk {
     // Add the shader so we can look it up by its key
     std::unique_lock<dxvk::mutex> entryLock(m_entryLock);
     m_shaderMap.insert({ key, shader });
+
+    if (!m_precompile)
+      return;
 
     // Deferred lock, don't stall workers unless we have to
     std::unique_lock<dxvk::mutex> workerLock;

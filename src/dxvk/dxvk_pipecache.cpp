@@ -86,6 +86,7 @@ namespace dxvk {
     }
 
     m_savedSize = currentSize();
+    m_warm      = info.initialDataSize != 0;
 
     Logger::info(str::format("DXVK: Pipeline cache: ", data.size() >> 10, " kB read",
       m_fileName.empty() ? ", not kept on disk" : str::format(" from ", m_fileName)));
