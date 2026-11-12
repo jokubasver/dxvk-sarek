@@ -242,17 +242,22 @@ namespace dxvk {
       std::atomic<uint8_t>    used     { 0 };
     };
 
-    static constexpr uint32_t InstanceMapSize    = 4096;
+    // Each pipeline holds these four tables inline, zeroed at construction,
+    // so their size is resident memory per shader combination: at 4096 /
+    // 8192 / 2048 / 4096 entries a pipeline took 272 KB. A shader combination
+    // meets a few dozen states, so the tables stay small; an instance that
+    // fits in neither map is still found in m_pipelines (m_instanceMapFull).
+    static constexpr uint32_t InstanceMapSize    = 256;
     static constexpr uint32_t InstanceMapMask    = InstanceMapSize - 1;
     static constexpr uint32_t MaxProbeDistance    = 64;
-    static constexpr uint32_t OverflowMapSize    = 8192;
+    static constexpr uint32_t OverflowMapSize    = 512;
     static constexpr uint32_t OverflowMapMask    = OverflowMapSize - 1;
     static constexpr uint32_t OverflowProbeMax   = 128;
-    static constexpr uint32_t FallbackMapSize    = 2048;
+    static constexpr uint32_t FallbackMapSize    = 128;
     static constexpr uint32_t FallbackMapMask    = FallbackMapSize - 1;
     static constexpr uint32_t FallbackProbeMax   = 16;
 
-    static constexpr uint32_t QueuedSetSize = 4096;
+    static constexpr uint32_t QueuedSetSize = 256;
     static constexpr uint32_t QueuedSetMask = QueuedSetSize - 1;
 
     sync::List<DxvkGraphicsPipelineInstance>  m_pipelines;
@@ -263,6 +268,7 @@ namespace dxvk {
     std::atomic<bool>                                m_instanceMapOverflow { false };
 
     std::array<LockFreeMapEntry,  OverflowMapSize>   m_overflowMap;
+    std::atomic<bool>                                m_instanceMapFull { false };
     std::array<FallbackMapEntry,  FallbackMapSize>   m_fallbackMap;
     std::atomic<VkPipeline>                          m_basePipeline { VK_NULL_HANDLE };
     std::atomic<bool>                                m_hasBasePipeline { false };

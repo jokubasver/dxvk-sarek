@@ -241,6 +241,11 @@ namespace dxvk {
       }
     }
 
+    // An instance that found no slot in either map: only the list has it.
+    // Entries are never removed, so its probe sequence is still full here.
+    if (unlikely(m_instanceMapFull.load(std::memory_order_acquire)))
+      return this->findInstance(state, renderPass);
+
     return nullptr;
   }
 
@@ -297,6 +302,9 @@ namespace dxvk {
         return;
       }
     }
+
+    if (!m_instanceMapFull.exchange(true, std::memory_order_acq_rel))
+      Logger::warn("DXVK: Pipeline instance maps full, looking up further states in the instance list");
   }
 
 
