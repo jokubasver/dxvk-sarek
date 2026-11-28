@@ -702,6 +702,8 @@ namespace dxvk {
     void emitInputSetup();
 
     void emitVsClipping();
+
+    void emitPsClipEmulation();
     void setupRenderStateInfo();
     void emitFog();
     void emitPsProcessing();

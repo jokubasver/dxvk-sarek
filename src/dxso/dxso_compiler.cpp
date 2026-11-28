@@ -3768,16 +3768,6 @@ void DxsoCompiler::emitControlFlowGenericLoop(
     resource.access = VK_ACCESS_UNIFORM_READ_BIT;
     m_resourceSlots.push_back(resource);
 
-    // Declare output array for clip distances
-    uint32_t clipDistArray = m_module.newVar(
-      m_module.defPointerType(
-        m_module.defArrayType(floatType, clipPlaneCountId),
-        spv::StorageClassOutput),
-      spv::StorageClassOutput);
-
-    m_module.decorateBuiltIn(clipDistArray, spv::BuiltInClipDistance);
-    m_entryPointInterfaces.push_back(clipDistArray);
-
     const uint32_t positionPtr = m_vs.oPos.id;
 
     // We generated a bad shader, let's not make it even worse.
@@ -3786,12 +3776,7 @@ void DxsoCompiler::emitControlFlowGenericLoop(
       return;
     }
 
-    // Compute clip distances
-    DxsoRegisterValue position;
-    position.type = { DxsoScalarType::Float32, 4 };
-    position.id = m_module.opLoad(vec4Type, positionPtr);
-
-    for (uint32_t i = 0; i < caps::MaxClipPlanes; i++) {
+    auto loadPlane = [&] (uint32_t i) {
       std::array<uint32_t, 2> blockMembers = {{
         m_module.constu32(0),
         m_module.constu32(i),
@@ -3802,13 +3787,126 @@ void DxsoCompiler::emitControlFlowGenericLoop(
       plane.id = m_module.opLoad(vec4Type, m_module.opAccessChain(
         m_module.defPointerType(vec4Type, spv::StorageClassUniform),
         clipPlaneBlock, blockMembers.size(), blockMembers.data()));
+      return plane;
+    };
 
-      DxsoRegisterValue dist = emitDot(position, plane);
+    if (!m_moduleInfo.options.enableClipDistance) {
+      // No ClipDistance: hand the distances to the pixel shader, which
+      // discards what lies behind a plane. Planes switched off by
+      // D3DRS_CLIPPLANEENABLE are zero in the buffer and never discard.
+      uint32_t slot = RegisterLinkerSlot(DxsoClipDistanceSemantic());
+
+      uint32_t clipDistVar = m_module.newVar(
+        m_module.defPointerType(vec4Type, spv::StorageClassOutput),
+        spv::StorageClassOutput);
+
+      m_module.decorateLocation(clipDistVar, slot);
+      m_module.setDebugName(clipDistVar, "oClipDist");
+      m_entryPointInterfaces.push_back(clipDistVar);
+      m_outputMask |= 1u << slot;
+
+      uint32_t emulationId = m_module.specConstBool(false);
+      m_module.decorateSpecId(emulationId, getSpecId(D3D9SpecConstantId::ClipPlaneEmulation));
+      m_module.setDebugName(emulationId, "clip_emulation");
+
+      // Without planes the output stays unwritten: the pixel
+      // shader does not read it under the same spec constant.
+      uint32_t labelClip = m_module.allocateId();
+      uint32_t labelEnd  = m_module.allocateId();
+
+      m_module.opSelectionMerge(labelEnd, spv::SelectionControlMaskNone);
+      m_module.opBranchConditional(emulationId, labelClip, labelEnd);
+      m_module.opLabel(labelClip);
+
+      DxsoRegisterValue position;
+      position.type = { DxsoScalarType::Float32, 4 };
+      position.id = m_module.opLoad(vec4Type, positionPtr);
+
+      std::array<uint32_t, caps::MaxEmulatedClipPlanes> dists;
+
+      for (uint32_t i = 0; i < caps::MaxEmulatedClipPlanes; i++)
+        dists[i] = emitDot(position, loadPlane(i)).id;
+
+      m_module.opStore(clipDistVar, m_module.opCompositeConstruct(
+        vec4Type, dists.size(), dists.data()));
+
+      m_module.opBranch(labelEnd);
+      m_module.opLabel(labelEnd);
+      return;
+    }
+
+    // Declare output array for clip distances
+    uint32_t clipDistArray = m_module.newVar(
+      m_module.defPointerType(
+        m_module.defArrayType(floatType, clipPlaneCountId),
+        spv::StorageClassOutput),
+      spv::StorageClassOutput);
+
+    m_module.decorateBuiltIn(clipDistArray, spv::BuiltInClipDistance);
+    m_entryPointInterfaces.push_back(clipDistArray);
+
+    // Compute clip distances
+    DxsoRegisterValue position;
+    position.type = { DxsoScalarType::Float32, 4 };
+    position.id = m_module.opLoad(vec4Type, positionPtr);
+
+    for (uint32_t i = 0; i < caps::MaxClipPlanes; i++) {
+      uint32_t index = m_module.constu32(i);
+
+      DxsoRegisterValue dist = emitDot(position, loadPlane(i));
 
       m_module.opStore(m_module.opAccessChain(
         m_module.defPointerType(floatType, spv::StorageClassOutput),
-        clipDistArray, 1, &blockMembers[1]), dist.id);
+        clipDistArray, 1, &index), dist.id);
     }
+  }
+
+
+  void DxsoCompiler::emitPsClipEmulation() {
+    uint32_t boolType  = m_module.defBoolType();
+    uint32_t floatType = m_module.defFloatType(32);
+    uint32_t vec4Type  = m_module.defVectorType(floatType, 4);
+    uint32_t bvec4Type = m_module.defVectorType(boolType, 4);
+
+    uint32_t slot = RegisterLinkerSlot(DxsoClipDistanceSemantic());
+
+    uint32_t clipDistVar = m_module.newVar(
+      m_module.defPointerType(vec4Type, spv::StorageClassInput),
+      spv::StorageClassInput);
+
+    m_module.decorateLocation(clipDistVar, slot);
+    m_module.setDebugName(clipDistVar, "vClipDist");
+    m_entryPointInterfaces.push_back(clipDistVar);
+    m_inputMask |= 1u << slot;
+
+    uint32_t emulationId = m_module.specConstBool(false);
+    m_module.decorateSpecId(emulationId, getSpecId(D3D9SpecConstantId::ClipPlaneEmulation));
+    m_module.setDebugName(emulationId, "clip_emulation");
+
+    // Run after the shader body, like the alpha test: a discard
+    // before it would leave neighbouring pixels' derivatives undefined.
+    uint32_t labelClip = m_module.allocateId();
+    uint32_t labelKill = m_module.allocateId();
+    uint32_t labelEnd  = m_module.allocateId();
+
+    m_module.opSelectionMerge(labelEnd, spv::SelectionControlMaskNone);
+    m_module.opBranchConditional(emulationId, labelClip, labelEnd);
+    m_module.opLabel(labelClip);
+
+    uint32_t behind = m_module.opAny(boolType,
+      m_module.opFOrdLessThan(bvec4Type,
+        m_module.opLoad(vec4Type, clipDistVar),
+        m_module.constvec4f32(0.0f, 0.0f, 0.0f, 0.0f)));
+
+    uint32_t labelKeep = m_module.allocateId();
+    m_module.opSelectionMerge(labelKeep, spv::SelectionControlMaskNone);
+    m_module.opBranchConditional(behind, labelKill, labelKeep);
+    m_module.opLabel(labelKill);
+    m_module.opKill();
+
+    m_module.opLabel(labelKeep);
+    m_module.opBranch(labelEnd);
+    m_module.opLabel(labelEnd);
   }
 
 
@@ -4345,7 +4443,8 @@ void DxsoCompiler::emitControlFlowGenericLoop(
     if (m_moduleInfo.options.invariantPosition && m_vs.oPos.id != 0)
       m_module.decorate(m_vs.oPos.id, spv::DecorationInvariant);
 
-    if (m_moduleInfo.options.enableClipDistance)
+    if (m_moduleInfo.options.enableClipDistance
+     || m_moduleInfo.options.emulateClipDistance)
       this->emitVsClipping();
 
     this->emitFunctionEnd();
@@ -4411,6 +4510,9 @@ void DxsoCompiler::emitControlFlowGenericLoop(
 
       m_module.opLabel(labelEnd);
     }
+
+    if (m_moduleInfo.options.emulateClipDistance)
+      this->emitPsClipEmulation();
 
     // r0 in PS1 is the colour output register. Move r0 -> cO0 here.
     if (m_programInfo.majorVersion() == 1

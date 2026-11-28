@@ -5,6 +5,8 @@
 namespace dxvk::caps {
 
   constexpr uint32_t MaxClipPlanes                = 6;
+  // Planes carried by the single vec4 varying of clip plane emulation
+  constexpr uint32_t MaxEmulatedClipPlanes        = 4;
   constexpr uint32_t MaxSamplers                  = 16;
   constexpr uint32_t MaxStreams                   = 16;
   constexpr uint32_t MaxSimultaneousTextures      = 8;

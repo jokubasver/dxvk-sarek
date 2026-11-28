@@ -200,6 +200,11 @@ namespace dxvk {
     /// misc. imprecision on some vendors
     bool alphaTestWiggleRoom;
 
+    /// Clip against user clip planes with a varying and a fragment discard
+    /// when the device has no shaderClipDistance (Mali-G31). Off reports
+    /// no user clip planes, so applications clip in their projection.
+    bool emulateClipPlanes;
+
     /// Cached dynamic buffers: Maps all buffers in cached memory.
     bool cachedDynamicBuffers;
 

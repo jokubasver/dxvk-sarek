@@ -19,6 +19,10 @@ namespace dxvk {
     Fetch4            = 9,
 
     SamplerDepthMode  = 10,
+
+    /// Non-zero while D3DRS_CLIPPLANEENABLE has planes enabled, on devices
+    /// that clip through a varying instead of ClipDistance builtins.
+    ClipPlaneEmulation = 11,
   };
 
 }

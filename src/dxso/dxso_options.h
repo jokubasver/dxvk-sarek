@@ -67,6 +67,12 @@ namespace dxvk {
     /// Whether vertex shaders may emit ClipDistance builtins.
     bool enableClipDistance = false;
 
+    /// Without ClipDistance: vertex shaders write the distances to the
+    /// first caps::MaxEmulatedClipPlanes planes to a varying and pixel
+    /// shaders discard fragments behind one, both under the
+    /// ClipPlaneEmulation spec constant.
+    bool emulateClipDistance = false;
+
     /// Use a Taylor approximation for sin/cos instead of the
     /// native GLSL.std.450 Sin/Cos instructions.
     bool sincosEmulation = false;

@@ -1220,6 +1220,8 @@ namespace dxvk {
 
     void UpdateSamplerDepthModeSpecConstant(uint32_t value);
 
+    void UpdateClipPlaneEmulationSpecConstant(bool enabled);
+
     void TrackBufferMappingBufferSequenceNumber(
       D3D9CommonBuffer* pResource);
 
@@ -1356,6 +1358,9 @@ namespace dxvk {
     uint32_t                        m_lastBoolSpecConstantVertex = 0;
     uint32_t                        m_lastBoolSpecConstantPixel  = 0;
     uint32_t                        m_lastSamplerDepthMode = 0;
+
+    // Clip planes go through a varying and a discard (no shaderClipDistance)
+    bool                            m_emulateClipPlanes = false;
     uint32_t                        m_lastProjectionBitfield = 0;
     uint32_t                        m_lastSamplerTypes = 0;
     uint32_t                        m_lastPointMode = 0;

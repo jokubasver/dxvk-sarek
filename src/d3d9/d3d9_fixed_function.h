@@ -44,6 +44,7 @@ namespace dxvk {
     bool splitSamplerSlots;
     int32_t drefScaling;
     bool    enableClipDistance;
+    bool    emulateClipDistance;
   };
 
   constexpr float GetDrefScaleFactor(int32_t bitDepth) {

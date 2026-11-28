@@ -83,4 +83,10 @@ namespace dxvk {
 
   uint32_t RegisterLinkerSlot(DxsoSemantic semantic);
 
+  /// Linker semantic of the clip distance varying used when clip planes are
+  /// emulated. Not a D3D9 usage, so no shader register can claim it.
+  inline DxsoSemantic DxsoClipDistanceSemantic() {
+    return DxsoSemantic{ DxsoUsage(14), 0 };
+  }
+
 }

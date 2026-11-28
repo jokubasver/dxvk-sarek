@@ -638,10 +638,15 @@ namespace dxvk {
                                   /* | D3DVTXPCAPS_NO_TEXGEN_NONLOCALVIEWER*/;
     // Max Active Lights
     pCaps->MaxActiveLights           = caps::MaxEnabledLights;
-    // Max User Clip Planes. Without clip distances (Mali) the planes would be
-    // ignored, so report none: applications then clip in their projection.
-    pCaps->MaxUserClipPlanes         = m_adapter->features().core.features.shaderClipDistance
-                                     ? MaxClipPlanes : 0;
+    // Max User Clip Planes. Without clip distances (Mali) shaders clip with a
+    // varying and a discard, which carries fewer planes; with that emulation
+    // off, report none: applications then clip in their projection.
+    if (m_adapter->features().core.features.shaderClipDistance)
+      pCaps->MaxUserClipPlanes       = MaxClipPlanes;
+    else if (options.emulateClipPlanes)
+      pCaps->MaxUserClipPlanes       = MaxEmulatedClipPlanes;
+    else
+      pCaps->MaxUserClipPlanes       = 0;
     // Max Vertex Blend Matrices
     pCaps->MaxVertexBlendMatrices    = 4;
     // Max Vertex Blend Matrix Index

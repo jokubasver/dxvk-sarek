@@ -80,6 +80,7 @@ namespace dxvk {
     this->longMad                       = config.getOption<bool>        ("d3d9.longMad",                       false);
     this->tearFree                      = config.getOption<Tristate>    ("d3d9.tearFree",                      Tristate::Auto);
     this->alphaTestWiggleRoom           = config.getOption<bool>        ("d3d9.alphaTestWiggleRoom",           false);
+    this->emulateClipPlanes             = config.getOption<bool>        ("d3d9.emulateClipPlanes",             true);
     this->cachedDynamicBuffers          = config.getOption<bool>        ("d3d9.cachedWriteOnlyBuffers",
                                           config.getOption<bool>        ("d3d9.cachedDynamicBuffers",          false));
     {

@@ -115,6 +115,12 @@ namespace dxvk {
 
     CreateConstantBuffers();
 
+    m_emulateClipPlanes = !m_dxvkDevice->features().core.features.shaderClipDistance
+                       && m_d3d9Options.emulateClipPlanes;
+
+    if (m_emulateClipPlanes)
+      Logger::info(str::format("D3D9DeviceEx: No shaderClipDistance, emulating ", caps::MaxEmulatedClipPlanes, " user clip planes"));
+
     m_availableMemory = DetermineInitialTextureMemory();
 
     // Initially set all the dirty flags so we
@@ -2179,8 +2185,12 @@ namespace dxvk {
         case D3DRS_CLIPPLANEENABLE: {
           const bool clipPlaneEnabled = IsClipPlaneEnabled();
 
-          if (clipPlaneEnabled != oldClipPlaneEnabled)
+          if (clipPlaneEnabled != oldClipPlaneEnabled) {
             m_flags.set(D3D9DeviceFlag::DirtyFFVertexShader);
+
+            if (m_emulateClipPlanes)
+              UpdateClipPlaneEmulationSpecConstant(clipPlaneEnabled);
+          }
 
           m_flags.set(D3D9DeviceFlag::DirtyClipPlanes);
           break;
@@ -7931,6 +7941,13 @@ namespace dxvk {
   }
 
 
+  void D3D9DeviceEx::UpdateClipPlaneEmulationSpecConstant(bool enabled) {
+    EmitCs([cEnabled = uint32_t(enabled)](DxvkContext* ctx) {
+      ctx->setSpecConstant(VK_PIPELINE_BIND_POINT_GRAPHICS, D3D9SpecConstantId::ClipPlaneEmulation, cEnabled);
+    });
+  }
+
+
   void D3D9DeviceEx::UpdateSamplerDepthModeSpecConstant(uint32_t value) {
     EmitCs([cBitfield = value](DxvkContext* ctx) {
       ctx->setSpecConstant(VK_PIPELINE_BIND_POINT_GRAPHICS, D3D9SpecConstantId::SamplerDepthMode, cBitfield);
@@ -8312,6 +8329,7 @@ namespace dxvk {
     UpdateBoolSpecConstantVertex(0u);
     UpdateBoolSpecConstantPixel(0u);
     UpdateSamplerDepthModeSpecConstant(0u);
+    UpdateClipPlaneEmulationSpecConstant(false);
 
     // In D3D8, this represents the value of D3DRS_PATCHSEGMENTS.
     // It defaults to 1.0f and is reset as any other render state.

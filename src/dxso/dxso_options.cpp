@@ -54,6 +54,7 @@ namespace dxvk {
     drefScaling         = options.drefScaling;
 
     enableClipDistance  = devFeatures.core.features.shaderClipDistance;
+    emulateClipDistance = !enableClipDistance && options.emulateClipPlanes;
   }
 
 }

@@ -17,6 +17,7 @@ namespace dxvk {
     invariantPosition = options->invariantPosition;
     drefScaling = options->drefScaling;
     enableClipDistance = device->features().core.features.shaderClipDistance;
+    emulateClipDistance = !enableClipDistance && options->emulateClipPlanes;
     splitSamplerSlots = options->splitSamplerSlots;
   }
 
@@ -599,6 +600,8 @@ namespace dxvk {
     void emitVsClipping(uint32_t vtx);
 
     void alphaTestPS();
+
+    void emulateClipPlanesPS();
 
     uint32_t emitMatrixTimesVector(uint32_t rowCount, uint32_t colCount, uint32_t matrix, uint32_t vector);
     uint32_t emitVectorTimesMatrix(uint32_t rowCount, uint32_t colCount, uint32_t vector, uint32_t matrix);
@@ -1236,7 +1239,8 @@ namespace dxvk {
     uint32_t pointSize = m_module.opFClamp(m_floatType, pointInfo.defaultValue, pointInfo.min, pointInfo.max);
     m_module.opStore(m_vs.out.POINTSIZE, pointSize);
 
-    if (m_vsKey.Data.Contents.VertexClipping && m_options.enableClipDistance)
+    if (m_vsKey.Data.Contents.VertexClipping
+     && (m_options.enableClipDistance || m_options.emulateClipDistance))
       emitVsClipping(vtx);
   }
 
@@ -2144,6 +2148,9 @@ namespace dxvk {
     m_module.opStore(m_ps.out.COLOR, current);
 
     alphaTestPS();
+
+    if (m_options.emulateClipDistance)
+      emulateClipPlanesPS();
   }
 
   void D3D9FFShaderCompiler::setupPS() {
@@ -2354,6 +2361,34 @@ namespace dxvk {
     resource.access = VK_ACCESS_UNIFORM_READ_BIT;
     m_resourceSlots.push_back(resource);
 
+    auto loadPlane = [&] (uint32_t i) {
+      std::array<uint32_t, 2> blockMembers = {{
+        m_module.constu32(0),
+        m_module.constu32(i),
+      }};
+
+      return m_module.opLoad(vec4Type,
+        m_module.opAccessChain(
+          m_module.defPointerType(vec4Type, spv::StorageClassUniform),
+          clipPlaneBlock, blockMembers.size(), blockMembers.data()));
+    };
+
+    if (!m_options.enableClipDistance) {
+      // No ClipDistance: the pixel shader discards what lies behind
+      // a plane, see emulateClipPlanesPS. Only shaders keyed with
+      // VertexClipping get here, so no spec constant is needed.
+      uint32_t clipDistVar = declareIO(false, DxsoClipDistanceSemantic());
+
+      std::array<uint32_t, caps::MaxEmulatedClipPlanes> dists;
+
+      for (uint32_t i = 0; i < caps::MaxEmulatedClipPlanes; i++)
+        dists[i] = m_module.opDot(floatType, worldPos, loadPlane(i));
+
+      m_module.opStore(clipDistVar, m_module.opCompositeConstruct(
+        vec4Type, dists.size(), dists.data()));
+      return;
+    }
+
     // Declare output array for clip distances
     uint32_t clipDistArray = m_module.newVar(
       m_module.defPointerType(
@@ -2384,6 +2419,37 @@ namespace dxvk {
           clipDistArray, 1, &blockMembers[1]),
         distId);
     }
+  }
+
+
+  void D3D9FFShaderCompiler::emulateClipPlanesPS() {
+    uint32_t boolType  = m_module.defBoolType();
+    uint32_t bvec4Type = m_module.defVectorType(boolType, 4);
+
+    // Vertex shaders without VertexClipping leave the input
+    // undefined, which DXVK replaces with zero: never behind.
+    uint32_t clipDist = declareIO(true, DxsoClipDistanceSemantic());
+
+    uint32_t emulationId = m_module.specConstBool(false);
+    m_module.decorateSpecId(emulationId, getSpecId(D3D9SpecConstantId::ClipPlaneEmulation));
+    m_module.setDebugName(emulationId, "clip_emulation");
+
+    uint32_t behind = m_module.opAny(boolType,
+      m_module.opFOrdLessThan(bvec4Type, clipDist,
+        m_module.constvec4f32(0.0f, 0.0f, 0.0f, 0.0f)));
+
+    uint32_t labelKill = m_module.allocateId();
+    uint32_t labelKeep = m_module.allocateId();
+
+    m_module.opSelectionMerge(labelKeep, spv::SelectionControlMaskNone);
+    m_module.opBranchConditional(
+      m_module.opLogicalAnd(boolType, emulationId, behind),
+      labelKill, labelKeep);
+
+    m_module.opLabel(labelKill);
+    m_module.opKill();
+
+    m_module.opLabel(labelKeep);
   }
 
 
